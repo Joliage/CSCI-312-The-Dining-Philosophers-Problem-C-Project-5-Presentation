@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dining Philosophers — Distributed Algorithms (CSCI 312 Project 5)</title>
+  <style>
+    :root {
+      /* ===== Blue theme requested: #3944BC ===== */
+      --blue: #3944BC;
+      --blue-bright: #5b66e0;
+      --blue-soft: #8a93ee;
+      --bg: #070a16;
+      --bg2: #0d1124;
+      --panel: rgba(255,255,255,.05);
+      --panel-strong: rgba(255,255,255,.09);
+      --line: rgba(137,147,238,.22);
+      --text: #f3f5fc;
+      --muted: #aeb6d8;
+      --soft: #6f7aa8;
+      --green: #54d28c;
+      --gold: #f5b84b;
+      --coral: #ff7f6e;
+      --violet: #aa8cff;
+      --shadow: 0 24px 60px rgba(4,8,24,.5);
+      --radius: 9px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 0%, rgba(57,68,188,.35), transparent 36%),
+        radial-gradient(circle at 88% 10%, rgba(91,102,224,.18), transparent 30%),
+        radial-gradient(circle at 60% 100%, rgba(170,140,255,.1), transparent 40%),
+        linear-gradient(135deg, #070a16 0%, #0d1124 55%, #060812 100%);
+    }
+
+    button { font: inherit; color: inherit; }
+    .deck { height: 100vh; display: grid; grid-template-rows: 1fr auto; }
+    .slides { position: relative; min-height: 0; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: clamp(22px, 3.6vw, 54px);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(30px) scale(.985);
+      transition: opacity .28s ease, transform .28s ease;
+      overflow: hidden;
+    }
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+
+    .slide-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 14px;
+    }
+    .kicker {
+      margin: 0 0 8px;
+      color: var(--blue-soft);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
+    h1 { font-size: clamp(38px, 6vw, 78px); line-height: .96; max-width: 1000px; }
+    h2 { font-size: clamp(28px, 3.6vw, 50px); line-height: 1.02; }
+    h3 { font-size: clamp(17px, 1.9vw, 24px); }
+    p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.3vw, 19px); line-height: 1.5; }
+    .slide-no { color: var(--soft); font-weight: 800; font-size: 15px; white-space: nowrap; }
+
+    .content { min-height: 0; display: grid; gap: 16px; align-content: center; overflow: auto; }
+    .two { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: stretch; }
+    .three { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .split-wide { grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); }
+    .split-code { grid-template-columns: minmax(0,1.15fr) minmax(0,.85fr); }
+    .grid { display: grid; gap: 14px; min-width: 0; }
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      padding: clamp(15px, 1.9vw, 24px);
+      min-width: 0;
+    }
+    .panel h3 { margin-bottom: 9px; }
+    .panel p + p { margin-top: 9px; }
+    .accent-blue { border-color: rgba(91,102,224,.55); box-shadow: 0 0 0 1px rgba(91,102,224,.15), var(--shadow); }
+    .accent-green { border-color: rgba(84,210,140,.45); }
+    .accent-gold { border-color: rgba(245,184,75,.45); }
+    .accent-coral { border-color: rgba(255,127,110,.45); }
+    .accent-violet { border-color: rgba(170,140,255,.45); }
+
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+    .pill {
+      border: 1px solid var(--line);
+      background: rgba(57,68,188,.18);
+      border-radius: 999px;
+      padding: 8px 13px;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .pill.gold { background: rgba(245,184,75,.14); border-color: rgba(245,184,75,.4); }
+    .big-number {
+      display: block;
+      color: #fff;
+      font-size: clamp(30px, 4.4vw, 58px);
+      line-height: 1;
+      font-weight: 850;
+      margin-bottom: 6px;
+      background: linear-gradient(120deg, var(--blue-bright), var(--blue-soft));
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .label { color: var(--muted); font-size: 14px; line-height: 1.35; }
+    .list { display: grid; gap: 11px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+    .list li {
+      position: relative;
+      padding-left: 22px;
+      color: var(--muted);
+      line-height: 1.42;
+      font-size: clamp(14px, 1.2vw, 18px);
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: .55em;
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--blue-bright);
+      box-shadow: 0 0 16px rgba(91,102,224,.7);
+    }
+    .list.green li::before { background: var(--green); box-shadow: 0 0 16px rgba(84,210,140,.6); }
+    .list.coral li::before { background: var(--coral); box-shadow: 0 0 16px rgba(255,127,110,.6); }
+
+    /* ===== Code blocks ===== */
+    .code {
+      font-family: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      background: rgba(3,6,18,.66);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      color: #dfe4ff;
+      font-size: clamp(11.5px, 1vw, 14.5px);
+      line-height: 1.5;
+      white-space: pre;
+      overflow: auto;
+      max-height: 100%;
+      tab-size: 2;
+    }
+    .code .cm { color: #6f7aa8; font-style: italic; }
+    .code .kw { color: #8a93ee; font-weight: 700; }
+    .code .fn { color: #54d28c; }
+    .code .str { color: #f5b84b; }
+    .code .num { color: #ff9f8e; }
+    .code .hl { background: rgba(84,210,140,.16); display: inline-block; width: 100%; }
+    .code .bad { background: rgba(255,127,110,.14); display: inline-block; width: 100%; }
+
+    .tag {
+      display: inline-block;
+      font-size: 12px; font-weight: 800; letter-spacing: .04em;
+      padding: 4px 9px; border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .tag.fix { background: rgba(84,210,140,.16); color: #97e9bd; border: 1px solid rgba(84,210,140,.5); }
+    .tag.bug { background: rgba(255,127,110,.14); color: #ffb3a6; border: 1px solid rgba(255,127,110,.5); }
+    .tag.blue { background: rgba(91,102,224,.18); color: var(--blue-soft); border: 1px solid rgba(91,102,224,.5); }
+
+    /* ===== Pipeline / steps ===== */
+    .pipeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; align-items: stretch; }
+    .step {
+      border: 1px solid var(--line);
+      background: rgba(57,68,188,.1);
+      border-radius: var(--radius);
+      padding: 14px;
+      min-height: 108px;
+      position: relative;
+    }
+    .step .nx { color: var(--blue-bright); font-weight: 850; font-size: 13px; }
+    .step strong { display: block; margin: 5px 0 7px; color: var(--text); }
+    .step span { color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+
+    .table { width: 100%; border-collapse: collapse; color: var(--muted); font-size: clamp(13px, 1.1vw, 16.5px); }
+    .table th, .table td { text-align: left; border-bottom: 1px solid var(--line); padding: 11px 10px; vertical-align: top; }
+    .table th { color: var(--text); }
+    .table code { color: var(--blue-soft); font-family: "Cascadia Code", Consolas, monospace; font-size: .92em; }
+
+    /* ===== Interactive demo shell ===== */
+    .demo-stage {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(3,6,18,.4);
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      min-height: 0;
+    }
+    .controls-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+    .action-btn {
+      border: 1px solid rgba(91,102,224,.5);
+      background: rgba(57,68,188,.22);
+      border-radius: 999px;
+      padding: 9px 16px;
+      cursor: pointer;
+      color: var(--text);
+      font-weight: 750;
+      transition: background .18s ease, transform .12s ease, border-color .18s ease;
+    }
+    .action-btn:hover { background: rgba(57,68,188,.4); border-color: var(--blue-bright); }
+    .action-btn:active { transform: translateY(1px); }
+    .action-btn.ghost { background: rgba(255,255,255,.04); border-color: var(--line); }
+    .action-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .pace { color: var(--soft); font-size: 13px; display: flex; align-items: center; gap: 7px; }
+    input[type="range"] { accent-color: var(--blue-bright); }
+
+    /* ===== Ring viz ===== */
+    .ring-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; min-height: 0; }
+    svg.ring { width: 100%; height: 100%; min-height: 300px; display: block; }
+    .node-circle { transition: fill .25s ease, stroke .25s ease; }
+    .log {
+      font-family: "Cascadia Code", Consolas, monospace;
+      background: rgba(3,6,18,.7);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow: auto;
+      color: #cfd6ff;
+      min-height: 220px;
+      max-height: 340px;
+    }
+    .log .ev-elect { color: var(--blue-soft); }
+    .log .ev-coord { color: var(--gold); }
+    .log .ev-ok { color: var(--green); }
+    .log .ev-wait { color: var(--coral); }
+    .log .ev-sys { color: var(--soft); }
+    .log .ev-rel { color: var(--violet); }
+    .log b { color: #fff; }
+
+    /* ===== Philosophers table viz ===== */
+    .phil-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+    .phil {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,.04);
+      padding: 12px 10px;
+      text-align: center;
+      transition: all .25s ease;
+    }
+    .phil .pname { font-weight: 850; color: var(--text); font-size: 15px; }
+    .phil .pstate { font-size: 12.5px; margin-top: 6px; font-weight: 700; letter-spacing: .03em; }
+    .phil.thinking { border-color: rgba(137,147,238,.35); }
+    .phil.thinking .pstate { color: var(--blue-soft); }
+    .phil.hungry { border-color: rgba(245,184,75,.55); background: rgba(245,184,75,.08); }
+    .phil.hungry .pstate { color: var(--gold); }
+    .phil.eating { border-color: rgba(84,210,140,.65); background: rgba(84,210,140,.13); box-shadow: 0 0 22px rgba(84,210,140,.25); }
+    .phil.eating .pstate { color: var(--green); }
+    .forks { display: flex; justify-content: center; gap: 4px; margin-top: 8px; }
+    .fork { font-size: 15px; opacity: .35; transition: opacity .2s ease, transform .2s ease; }
+    .fork.held { opacity: 1; transform: scale(1.15); }
+    .stat-strip { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+    .stat-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 13px; background: rgba(57,68,188,.1); }
+    .stat-box .sv { font-size: 26px; font-weight: 850; color: #fff; }
+    .stat-box .sl { font-size: 12px; color: var(--muted); }
+
+    .note { font-size: 13px; color: var(--soft); line-height: 1.45; }
+    .callout {
+      border-left: 3px solid var(--blue-bright);
+      background: rgba(57,68,188,.1);
+      padding: 11px 14px;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      color: var(--muted);
+      font-size: clamp(14px,1.2vw,17px);
+      line-height: 1.45;
+    }
+    .callout.green { border-left-color: var(--green); background: rgba(84,210,140,.09); }
+
+    .out-term {
+      font-family: "Cascadia Code", Consolas, monospace;
+      background: #04060f;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-size: clamp(11px,.95vw,13.5px);
+      line-height: 1.5;
+      white-space: pre;
+      overflow: auto;
+      color: #d7ddff;
+      max-height: 100%;
+    }
+    .out-term .h { color: var(--blue-soft); }
+    .out-term .ok { color: var(--green); font-weight: 700; }
+    .out-term .wait { color: var(--coral); }
+    .out-term .rel { color: var(--gold); }
+    .out-term .sys { color: var(--soft); }
+
+    /* ===== Controls bar ===== */
+    .controls {
+      height: 66px;
+      border-top: 1px solid var(--line);
+      background: rgba(4,6,16,.5);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 16px;
+      align-items: center;
+      padding: 0 clamp(16px, 3vw, 36px);
+    }
+    .nav-btn {
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(91,102,224,.5);
+      background: rgba(57,68,188,.18);
+      cursor: pointer;
+      transition: background .15s ease;
+    }
+    .nav-btn:hover { background: rgba(57,68,188,.4); }
+    .progress { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+    .progress span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), var(--blue-bright), var(--blue-soft)); }
+    .counter { color: var(--muted); font-weight: 800; min-width: 60px; text-align: right; }
+    .dots { display: flex; gap: 6px; justify-content: center; margin-top: 9px; flex-wrap: wrap; }
+    .dot-nav { width: 8px; height: 8px; border: 0; padding: 0; border-radius: 50%; background: rgba(255,255,255,.22); cursor: pointer; }
+    .dot-nav.active { background: var(--blue-bright); }
+
+    @media (max-width: 950px) {
+      body { overflow: auto; }
+      html, body, .deck { min-height: 100%; height: auto; }
+      .slides { min-height: calc(100vh - 66px); }
+      .slide { position: relative; display: none; min-height: calc(100vh - 66px); }
+      .slide.active { display: grid; }
+      .two, .three, .split-wide, .split-code, .pipeline, .ring-wrap, .phil-board, .stat-strip { grid-template-columns: 1fr; }
+      .slide-head { flex-direction: column; }
+      .controls { position: sticky; bottom: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck">
+    <main class="slides" id="slides">
+      <!-- ===== Slide 1: Title ===== -->
+      <section class="slide active">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">CSCI 312 · Distributed Algorithms · Project 5</p>
+            <h1>The Dining Philosophers Problem</h1>
+            <div class="hero-meta">
+              <span class="pill gold">Spring 2026</span>
+            </div>
+          </div>
+          <div class="slide-no">01 / 14</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>What this project does</h3>
+            <p>A fully distributed solution to the classic Dining Philosophers synchronization problem, built from independent processes that talk only through Internet sockets.</p>
+            <p>Two distributed algorithms work together: a <b style="color:var(--blue-soft)">ring election</b> chooses a coordinator, and a <b style="color:var(--green)">centralized mutual-exclusion</b> algorithm hands out the shared chopsticks safely and deadlock-free.</p>
+          </div>
+          <div class="grid three">
+            <div class="panel"><span class="big-number">6</span><span class="label">processes — 1 coordinator + 5 philosophers</span></div>
+            <div class="panel"><span class="big-number">2</span><span class="label">distributed algorithms working in tandem</span></div>
+            <div class="panel"><span class="big-number">0</span><span class="label">deadlocks — two philosophers can eat at once</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 2: The Problem ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Background</p>
+            <h2>Why the Dining Philosophers Problem?</h2>
+          </div>
+          <div class="slide-no">02 / 14</div>
+        </header>
+        <div class="content two">
+          <div class="panel accent-blue">
+            <h3>The setup</h3>
+            <p>Five philosophers sit around a table. Between each pair is a single chopstick — five chopsticks for five philosophers. A philosopher alternates between <b>thinking</b> and <b>eating</b>.</p>
+            <p style="margin-top:10px">To eat, a philosopher needs <b>both</b> the chopstick on the left and the one on the right. Neighbors share a chopstick, so two adjacent philosophers can never eat at the same time.</p>
+          </div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3>The danger: deadlock</h3>
+              <p>If every philosopher grabs their left chopstick at once, all five wait forever for a right chopstick that never comes. The system freezes.</p>
+            </div>
+            <div class="panel accent-green">
+              <h3>The goal</h3>
+              <p>Guarantee <b>mutual exclusion</b> on shared chopsticks, stay <b>deadlock-free</b>, and still let non-adjacent philosophers eat simultaneously for good throughput.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 3: Requirements mapped ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Project 5 Specification</p>
+            <h2>Requirements &rarr; How We Met Them</h2>
+          </div>
+          <div class="slide-no">03 / 14</div>
+        </header>
+        <div class="content">
+          <div class="panel">
+            <table class="table">
+              <thead><tr><th style="width:42%">Requirement</th><th>Our implementation</th></tr></thead>
+              <tbody>
+                <tr><td>Centralized algorithm for mutual exclusion</td><td>A single elected <b>coordinator</b> grants / releases chopsticks via <code>REQUEST</code> / <code>OK</code> / <code>RELEASE</code> messages.</td></tr>
+                <tr><td>Ring election to choose the coordinator</td><td>An <code>E()</code> election message circulates the ring collecting IDs; highest ID wins and a <code>C()</code> message announces it.</td></tr>
+                <tr><td>Unique random ID in [1, 1000]</td><td><code>id = (rand()%1000) + 1;</code> in every node.</td></tr>
+                <tr><td>5 philosopher processes; random eat/think</td><td>Separate <code>diningPhilosophers</code> processes; <code>rand()%5 + 1</code> seconds each phase.</td></tr>
+                <tr><td>Phases must not block communication</td><td>Coordinator uses <code>select()</code> and never sleeps; philosophers do all the waiting.</td></tr>
+                <tr><td>Internet sockets; error checking</td><td><code>AF_INET</code> / <code>SOCK_STREAM</code> throughout; every system call is checked.</td></tr>
+                <tr><td>Man page &amp; readable code</td><td>troff man page provided; descriptive names + inline docs.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 4: Architecture ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">System Design</p>
+            <h2>Four Programs, One Ring</h2>
+          </div>
+          <div class="slide-no">04 / 14</div>
+        </header>
+        <div class="content">
+          <div class="pipeline">
+            <div class="step"><span class="nx">START &rarr;</span><strong>firstNode</strong><span>Generates an ID, kicks off the election by sending the first <code>E()</code> message around the ring.</span></div>
+            <div class="step"><span class="nx">&times;5 &rarr;</span><strong>node</strong><span>Each remaining process: appends its ID to <code>E()</code>, forwards it, then relays the <code>C()</code> result.</span></div>
+            <div class="step"><span class="nx">ELECT &rarr;</span><strong>fork + execl</strong><span>After election, the max-ID node becomes the coordinator; everyone else becomes a philosopher.</span></div>
+            <div class="step"><span class="nx">SERVE &rarr;</span><strong>coordinator</strong><span>One <code>select()</code> loop serving all 5 philosophers, tracking which chopsticks are taken.</span></div>
+            <div class="step"><span class="nx">EAT</span><strong>diningPhilosophers</strong><span>Connects to the coordinator and loops: request &rarr; eat &rarr; release &rarr; think.</span></div>
+          </div>
+          <div class="two" style="display:grid;gap:14px;margin-top:6px">
+            <div class="callout">Each program is compiled separately and run in its own terminal. They are wired into a ring at run-time by entering each neighbor's port number — exactly how processes on different machines would find each other.</div>
+            <div class="panel accent-blue">
+              <h3>Shared header: <code>shared.h</code></h3>
+              <p>Holds the <code>message</code> struct sent over every socket, plus helpers: <code>createSocket()</code>, <code>sendMsg()</code>, <code>recMsg()</code>, <code>largest()</code>, and the <code>execl</code> launchers <code>startCoordinator()</code> / <code>startPhilosopher()</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 5: Ring election explained ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Algorithm 1</p>
+            <h2>The Ring Election Algorithm</h2>
+          </div>
+          <div class="slide-no">05 / 14</div>
+        </header>
+        <div class="content split-wide">
+          <div class="grid">
+            <div class="panel accent-blue">
+              <h3>How it works</h3>
+              <ul class="list">
+                <li><b>firstNode</b> sends an election message <code>E()</code> containing only its own ID.</li>
+                <li>Each node receives <code>E()</code>, <b>appends its ID</b>, and forwards it to the next node in the ring.</li>
+                <li>When <code>E()</code> returns to <b>firstNode</b>, it now holds <b>all six IDs</b>.</li>
+                <li>firstNode finds the <b>largest ID</b> and sends a coordinator message <code>C()</code> around the ring to announce the winner.</li>
+                <li>Each node reads <code>C()</code>: if its ID is the max it becomes the <b>coordinator</b>, otherwise a <b>philosopher</b>.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel accent-gold">
+              <h3>Why a ring?</h3>
+              <p>No node needs to know the whole network up front — it only needs its single successor. That is exactly the constraint a real distributed system faces.</p>
+            </div>
+            <div class="callout green">Verified run: <code>E(147 258 369 471 582)</code> grew around the ring and <code>C(147 258 369 471 582 909)</code> came back — node <b>909</b> correctly elected coordinator.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 6: LIVE Ring Election Demo ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Interactive · Runs in this slide</p>
+            <h2>Run the Ring Election</h2>
+          </div>
+          <div class="slide-no">06 / 14</div>
+        </header>
+        <div class="content">
+          <div class="demo-stage">
+            <div class="controls-row">
+              <button class="action-btn" id="electRun">▶ Run Election</button>
+              <button class="action-btn ghost" id="electReshuffle">⟳ New Random IDs</button>
+              <button class="action-btn ghost" id="electReset">Reset</button>
+              <span class="pace">Speed <input type="range" id="electSpeed" min="120" max="1100" value="620" style="width:120px"></span>
+              <span class="tag blue" id="electStatus">idle</span>
+            </div>
+            <div class="ring-wrap">
+              <svg class="ring" id="electSvg" viewBox="0 0 420 360" preserveAspectRatio="xMidYMid meet" aria-label="Ring election animation"></svg>
+              <div class="log" id="electLog"></div>
+            </div>
+            <p class="note">This JavaScript model implements the <b>same logic as the C code</b>: an <code>E()</code> message visits each node and appends its ID; once it completes the loop, the largest ID is selected and a <code>C()</code> message announces the coordinator. IDs are randomly generated in [1, 1000], just like <code>(rand()%1000)+1</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 7: Centralized MX explained ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Algorithm 2</p>
+            <h2>Centralized Mutual Exclusion</h2>
+          </div>
+          <div class="slide-no">07 / 14</div>
+        </header>
+        <div class="content split-wide">
+          <div class="panel accent-blue">
+            <h3>The coordinator owns the chopsticks</h3>
+            <p>The coordinator keeps a boolean array <code>chopsticksTaken[5]</code>. A philosopher at table position <code>spot</code> needs two chopsticks: its own (<code>spot</code>) and its left neighbor's (<code>(spot+4)%5</code>).</p>
+            <ul class="list" style="margin-top:12px">
+              <li><b>REQUEST:</b> if both chopsticks are free, the coordinator marks them taken and replies <code>OK</code>; otherwise the request is parked on a <b>FIFO queue</b>.</li>
+              <li><b>RELEASE:</b> the coordinator frees both chopsticks, then walks the queue granting <code>OK</code> to <b>every</b> waiting philosopher that can now eat.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel accent-green">
+              <h3>Deadlock-free &amp; concurrent</h3>
+              <p>Because a philosopher only ever gets <b>both</b> chopsticks atomically (or neither), the circular-wait condition can't form. Non-adjacent philosophers hold disjoint chopsticks, so they eat <b>simultaneously</b>.</p>
+            </div>
+            <div class="callout">The coordinator never blocks: it sits in a <code>select()</code> loop, so a reply is never delayed by anyone's eating or thinking.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 8: LIVE Mutual Exclusion Demo ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Interactive · Runs in this slide</p>
+            <h2>Run the Dining Table</h2>
+          </div>
+          <div class="slide-no">08 / 14</div>
+        </header>
+        <div class="content">
+          <div class="demo-stage">
+            <div class="controls-row">
+              <button class="action-btn" id="mxRun">▶ Start Simulation</button>
+              <button class="action-btn ghost" id="mxStop">⏸ Pause</button>
+              <button class="action-btn ghost" id="mxReset">Reset</button>
+              <span class="pace">Speed <input type="range" id="mxSpeed" min="200" max="1400" value="700" style="width:120px"></span>
+              <span class="tag blue" id="mxStatus">idle</span>
+            </div>
+            <div class="phil-board" id="mxBoard"></div>
+            <div class="stat-strip">
+              <div class="stat-box"><div class="sv" id="mxEating">0</div><div class="sl">eating right now</div></div>
+              <div class="stat-box"><div class="sv" id="mxMax">0</div><div class="sl">max concurrent eaters seen</div></div>
+              <div class="stat-box"><div class="sv" id="mxQueue">0</div><div class="sl">waiting in coordinator queue</div></div>
+            </div>
+            <div class="ring-wrap">
+              <div class="log" id="mxLog" style="min-height:150px;max-height:200px"></div>
+              <div class="panel" style="min-height:0">
+                <h3 style="margin-bottom:8px">Chopsticks <code>chopsticksTaken[5]</code></h3>
+                <div id="mxSticks" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"></div>
+                <p class="note" style="margin-top:12px">Watch for moments where <b style="color:var(--green)">two philosophers eat at once</b> — that is the mutual-exclusion-with-concurrency requirement, demonstrated live.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 9: Coordinator code (corrected) ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Code Listing · coordinator.c</p>
+            <h2>Granting a Chopstick Request <span class="tag fix">corrected</span></h2>
+          </div>
+          <div class="slide-no">09 / 14</div>
+        </header>
+        <div class="content split-code">
+          <div class="code" id="codeReq"></div>
+          <div class="grid">
+            <div class="panel accent-green">
+              <h3>The fork test</h3>
+              <p>A philosopher can eat only if <b>both</b> <code>chopsticksTaken[spot]</code> and the left neighbor <code>chopsticksTaken[(spot+4)%5]</code> are free. Granting takes both atomically.</p>
+            </div>
+            <div class="panel accent-coral">
+              <h3><span class="tag fix">fixed</span> Disconnect handling</h3>
+              <p>The original code only checked <code>read() &lt; 0</code>. A clean disconnect returns <b>0</b>, so the coordinator spun forever re-reading a stale buffer. Now <code>read()==0</code> closes the socket and continues.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 10: Release queue code (corrected) ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Code Listing · coordinator.c</p>
+            <h2>Releasing &amp; the Waiting Queue <span class="tag fix">corrected</span></h2>
+          </div>
+          <div class="slide-no">10 / 14</div>
+        </header>
+        <div class="content split-code">
+          <div class="code" id="codeRel"></div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3><span class="tag bug">old bug</span> Single dequeue</h3>
+              <p>The original release loop could send <code>OK</code> to several queued philosophers but only removed <b>one</b> from the queue — the others would be granted a second time later, double-allocating chopsticks.</p>
+            </div>
+            <div class="panel accent-green">
+              <h3><span class="tag fix">fix</span> Compact-in-place</h3>
+              <p>The corrected loop grants <code>OK</code> to <b>every</b> newly-eligible philosopher and keeps only the still-waiting ones, rewriting the queue front-to-back. <code>entries</code> is set to the kept count.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 11: Philosopher + shared.h fixes ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Code Listing · diningPhilosophers.c &amp; shared.h</p>
+            <h2>The Philosopher Loop &amp; Socket Helper</h2>
+          </div>
+          <div class="slide-no">11 / 14</div>
+        </header>
+        <div class="content split-code">
+          <div class="code" id="codePhil"></div>
+          <div class="grid">
+            <div class="panel accent-coral">
+              <h3><span class="tag fix">fixed</span> The connection bug</h3>
+              <p>Clients connected to <code>INADDR_ANY</code> (0.0.0.0) — not a real destination. Changed to <code>INADDR_LOOPBACK</code> so philosophers actually reach the coordinator. The same fix was applied to <code>node.c</code> and <code>firstNode.c</code>.</p>
+            </div>
+            <div class="panel accent-green">
+              <h3><span class="tag fix">fixed</span> Reuse + buffers</h3>
+              <p><code>SO_REUSEADDR</code> ends the "Address already in use" restarts the team documented. ID/port buffers were grown from <code>[4]</code> to <code>[12]</code> to stop a sprintf overflow, and <code>time_t</code> now prints with <code>%ld</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 12: Bugs fixed summary ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Debugging Report</p>
+            <h2>Six Fixes That Made It Run</h2>
+          </div>
+          <div class="slide-no">12 / 14</div>
+        </header>
+        <div class="content">
+          <div class="panel">
+            <table class="table">
+              <thead><tr><th style="width:26%">Bug</th><th style="width:37%">Symptom</th><th>Fix</th></tr></thead>
+              <tbody>
+                <tr><td><span class="tag bug">1</span> Wrong connect address</td><td>Philosophers / nodes never reached their target; connections silently failed.</td><td><code>sin_addr</code> set to <code>htonl(INADDR_LOOPBACK)</code> on every client connect.</td></tr>
+                <tr><td><span class="tag bug">2</span> Coordinator spin loop</td><td>Endless <code>Releasing CS from N</code> after a philosopher exited — millions of lines.</td><td>Handle <code>read()==0</code> (EOF): close + remove the dead socket, then <code>continue</code>.</td></tr>
+                <tr><td><span class="tag bug">3</span> Queue double-grant</td><td>Multiple queued philosophers granted, only one removed &rarr; chopsticks double-booked.</td><td>Grant all eligible waiters; compact the queue in place; reset <code>entries</code>.</td></tr>
+                <tr><td><span class="tag bug">4</span> sprintf buffer overflow</td><td><code>char port[4]</code> too small for 4-digit ports — undefined behavior.</td><td>Enlarged ID / port buffers to <code>[12]</code> in <code>shared.h</code>.</td></tr>
+                <tr><td><span class="tag bug">5</span> "Address already in use"</td><td>Nodes failed to bind on restart; team had to keep re-running.</td><td>Added <code>SO_REUSEADDR</code> inside <code>createSocket()</code>.</td></tr>
+                <tr><td><span class="tag bug">6</span> Format / portability</td><td><code>%d</code> on a <code>time_t</code>; hard-coded <code>6</code> for the process count.</td><td>Print with <code>%ld</code>; compare against <code>(N+1)</code>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout green">All four programs now compile with <code>cc -std=c99 -Wall</code> producing <b>zero warnings</b>, and the full ring runs end-to-end.</div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 13: Real captured output ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Verified Output</p>
+            <h2>Real Run — Two Philosophers Eating at Once</h2>
+          </div>
+          <div class="slide-no">13 / 14</div>
+        </header>
+        <div class="content two" style="align-content:start">
+          <div class="out-term" style="max-height:560px"><span class="sys"># coordinator (elected node 909)</span>
+<span class="h">E(147 258 369 471 582)</span>
+<span class="h">C(147 258 369 471 582 909)</span>
+I am the Coordinator
+My ID is = 909
+My port number is = 2933
+The processes are in this order:
+147   258   369   471   582
+Adding to list of sockets as 0
+258 is requesting CS
+<span class="ok">Sending OK to 258</span>
+Adding to list of sockets as 1
+471 is requesting CS
+<span class="ok">Sending OK to 471</span>   <span class="sys">&larr; 258 &amp; 471 eat together</span>
+369 is requesting CS          <span class="wait">&larr; queued</span>
+147 is requesting CS          <span class="wait">&larr; queued</span>
+582 is requesting CS          <span class="wait">&larr; queued</span>
+<span class="rel">Releasing CS from 258</span>
+<span class="ok">Sending OK to 147</span>            <span class="sys">&larr; from queue</span>
+<span class="rel">Releasing CS from 471</span>
+<span class="ok">Sending OK to 369</span>
+<span class="sys">Philosopher on socket 5 disconnected</span></div>
+          <div class="grid" style="align-content:start;gap:12px">
+            <div class="panel accent-green">
+              <h3>What this run proves</h3>
+              <ul class="list green">
+                <li><b>Election works</b> — the <code>E()</code>/<code>C()</code> trace shows ID 909 winning.</li>
+                <li><b>Mutual exclusion works</b> — adjacent philosophers are queued, never double-granted.</li>
+                <li><b>Concurrency works</b> — 258 and 471 hold chopsticks at the same time.</li>
+                <li><b>Clean shutdown</b> — Ctrl-C on the coordinator ends every process, no spin loop.</li>
+              </ul>
+            </div>
+            <div class="out-term" style="max-height:170px"><span class="sys"># philosopher 147</span>
+I am a Dining Philosopher
+My random eat time is 4 seconds.
+Philosopher 147 is thinking
+<span class="ok">Philospher 147 is eating. Time: 1780119714</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Slide 14: Summary / refs ===== -->
+      <section class="slide">
+        <header class="slide-head">
+          <div>
+            <p class="kicker">Wrap-up</p>
+            <h2>Summary &amp; References</h2>
+          </div>
+          <div class="slide-no">14 / 14</div>
+        </header>
+        <div class="content two">
+          <div class="panel accent-blue">
+            <h3>What we built</h3>
+            <ul class="list">
+              <li>A distributed Dining Philosophers solution from <b>6 independent socket processes</b>.</li>
+              <li>A <b>ring election</b> that elects the highest-ID coordinator with no global knowledge.</li>
+              <li>A <b>centralized mutual-exclusion</b> service that is deadlock-free and allows concurrent eaters.</li>
+              <li><b>Six bug fixes</b> taking the code from "sometimes fails" to a clean, repeatable run.</li>
+            </ul>
+          </div>
+          <div class="grid">
+            <div class="panel">
+              <h3>References</h3>
+              <ul class="list" style="gap:8px">
+                <li>van Steen &amp; Tanenbaum, <i>Distributed Systems</i>, 3rd ed. — §6.3–6.4 (election &amp; mutual exclusion).</li>
+                <li>Silberschatz, Galvin &amp; Gagne, <i>Operating System Concepts</i>, 8th ed., pp. 262–264 — Dining Philosophers.</li>
+                <li>POSIX sockets &amp; <code>select(2)</code> man pages.</li>
+              </ul>
+            </div>
+            <div class="callout green">Compile: <code>cc -std=c99 firstNode.c -o firstNode</code> (repeat for node, coordinator, diningPhilosophers). Run <code>./firstNode</code> + five <code>./node</code>, wire the ports into a ring, and Ctrl-C the coordinator to stop.</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="controls" aria-label="Presentation controls">
+      <button class="nav-btn" id="prev" aria-label="Previous slide">&lt;</button>
+      <div>
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="dots" id="dots"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="counter" id="counter">1 / 14</span>
+        <button class="nav-btn" id="next" aria-label="Next slide">&gt;</button>
+      </div>
+    </nav>
+  </div>
+  <script>
+  /* =========================================================
+     NAVIGATION CORE  (same mechanics as the example deck)
+  ========================================================= */
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = document.getElementById("dots");
+  const progressBar = document.getElementById("progressBar");
+  const counter = document.getElementById("counter");
+  let current = 0;
+
+  slides.forEach((slide, i) => {
+    const no = slide.querySelector(".slide-no");
+    if (no) no.textContent = `${String(i + 1).padStart(2, "0")} / ${slides.length}`;
+    const dot = document.createElement("button");
+    dot.className = "dot-nav" + (i === 0 ? " active" : "");
+    dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
+    dot.addEventListener("click", () => go(i));
+    dots.appendChild(dot);
+  });
+
+  function go(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle("active", i === current));
+    [...dots.children].forEach((d, i) => d.classList.toggle("active", i === current));
+    progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    counter.textContent = `${current + 1} / ${slides.length}`;
+    // Pause any running sim when leaving its slide (guarded: defined later)
+    if (current !== 5 && typeof electStop === "function") electStop();
+    if (current !== 7 && typeof mxPause === "function") mxPause();
+  }
+  document.getElementById("prev").addEventListener("click", () => go(current - 1));
+  document.getElementById("next").addEventListener("click", () => go(current + 1));
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+    if (["ArrowRight", "PageDown"].includes(e.key)) go(current + 1);
+    if (["ArrowLeft", "PageUp"].includes(e.key)) go(current - 1);
+    if (e.key === "Home") go(0);
+    if (e.key === "End") go(slides.length - 1);
+  });
+  // NOTE: initial go(0) is called at the very end, after all sim state is declared.
+
+  /* =========================================================
+     SLIDE 6 — LIVE RING ELECTION  (models the C logic)
+     - 6 nodes in a ring, random IDs in [1,1000]
+     - E() message visits each node, appending its ID
+     - largest ID becomes coordinator; C() announces it
+  ========================================================= */
+  const electSvg = document.getElementById("electSvg");
+  const electLog = document.getElementById("electLog");
+  const electStatus = document.getElementById("electStatus");
+  const electSpeed = document.getElementById("electSpeed");
+  let electIDs = [], electRunning = false, electTimer = null, electNodes = [];
+
+  function randIDs() {
+    const set = new Set();
+    while (set.size < 6) set.add((Math.floor(Math.random() * 1000)) + 1);
+    return [...set];
+  }
+  function electLogLine(html, cls) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.innerHTML = html;
+    electLog.appendChild(d);
+    electLog.scrollTop = electLog.scrollHeight;
+  }
+  function drawRing(highlight = -1, coordIdx = -1, msgText = "", visited = []) {
+    const cx = 210, cy = 175, R = 120;
+    let svg = "";
+    // ring path
+    svg += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(137,147,238,.2)" stroke-width="1.5" stroke-dasharray="4 6"/>`;
+    electNodes = electIDs.map((id, i) => {
+      const ang = (-90 + i * 60) * Math.PI / 180;
+      return { id, x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), i };
+    });
+    // directional arrows between successive nodes
+    for (let i = 0; i < electNodes.length; i++) {
+      const a = electNodes[i], b = electNodes[(i + 1) % electNodes.length];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      svg += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="rgba(91,102,224,.28)" stroke-width="1.5"/>`;
+      svg += `<circle cx="${mx}" cy="${my}" r="2.5" fill="rgba(91,102,224,.5)"/>`;
+    }
+    // nodes
+    electNodes.forEach(n => {
+      let fill = "rgba(57,68,188,.18)", stroke = "rgba(137,147,238,.4)", tcol = "#aeb6d8";
+      if (visited.includes(n.i)) { fill = "rgba(91,102,224,.4)"; stroke = "var(--blue-bright)"; tcol = "#fff"; }
+      if (n.i === highlight) { fill = "rgba(245,184,75,.85)"; stroke = "#fff"; tcol = "#1a1205"; }
+      if (n.i === coordIdx) { fill = "rgba(84,210,140,.9)"; stroke = "#fff"; tcol = "#06201a"; }
+      svg += `<circle class="node-circle" cx="${n.x}" cy="${n.y}" r="26" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>`;
+      svg += `<text x="${n.x}" y="${n.y - 1}" text-anchor="middle" dominant-baseline="middle" font-size="15" font-weight="800" fill="${tcol}" font-family="Cascadia Code, monospace">${n.id}</text>`;
+      if (n.i === coordIdx) svg += `<text x="${n.x}" y="${n.y + 13}" text-anchor="middle" font-size="8" font-weight="800" fill="${tcol}">COORD</text>`;
+    });
+    if (msgText) {
+      svg += `<rect x="${cx - 95}" y="${cy - 14}" width="190" height="28" rx="7" fill="rgba(3,6,18,.85)" stroke="rgba(137,147,238,.4)"/>`;
+      svg += `<text x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" fill="#dfe4ff" font-family="Cascadia Code, monospace">${msgText}</text>`;
+    }
+    electSvg.innerHTML = svg;
+  }
+  function electReset(reshuffle = false) {
+    electStop();
+    if (reshuffle || electIDs.length === 0) electIDs = randIDs();
+    electLog.innerHTML = "";
+    electStatus.textContent = "idle";
+    electStatus.className = "tag blue";
+    drawRing();
+    electLogLine(`<span class="ev-sys">Ring ready. Node IDs: ${electIDs.join(", ")}</span>`, "ev-sys");
+    electLogLine(`<span class="ev-sys">firstNode = ${electIDs[0]} &mdash; press “Run Election”.</span>`, "ev-sys");
+  }
+  function electStop() {
+    electRunning = false;
+    if (electTimer) { clearTimeout(electTimer); electTimer = null; }
+    document.getElementById("electRun").disabled = false;
+  }
+  async function electRunAnim() {
+    if (electRunning) return;
+    electRunning = true;
+    document.getElementById("electRun").disabled = true;
+    electLog.innerHTML = "";
+    electStatus.textContent = "electing…";
+    electStatus.className = "tag blue";
+    const delay = () => new Promise(r => electTimer = setTimeout(r, parseInt(electSpeed.value)));
+    const collected = [];
+    const visited = [];
+
+    // Phase 1: E() circulates, each node appends its ID
+    electLogLine(`<span class="ev-elect"><b>firstNode ${electIDs[0]}</b> starts election E(${electIDs[0]})</span>`, "ev-elect");
+    for (let i = 0; i < electIDs.length; i++) {
+      if (!electRunning) return;
+      collected.push(electIDs[i]);
+      visited.push(i);
+      drawRing(i, -1, `E(${collected.join(" ")})`, visited);
+      if (i > 0) electLogLine(`node <b>${electIDs[i]}</b> appends its ID &rarr; E(${collected.join(" ")})`, "ev-elect");
+      await delay(); if (!electRunning) return;
+    }
+    electLogLine(`<span class="ev-elect">E() returns to firstNode with all ${collected.length} IDs.</span>`, "ev-elect");
+    await delay(); if (!electRunning) return;
+
+    // Phase 2: find max, send C() around
+    const max = Math.max(...electIDs);
+    const coordIdx = electIDs.indexOf(max);
+    electLogLine(`<span class="ev-coord">largest ID = <b>${max}</b> &rarr; announce C(${collected.join(" ")})</span>`, "ev-coord");
+    const seen = [];
+    for (let i = 0; i < electIDs.length; i++) {
+      if (!electRunning) return;
+      seen.push(i);
+      drawRing(-1, (electIDs[i] === max ? coordIdx : -1), `C(${collected.join(" ")})`, seen);
+      const role = electIDs[i] === max ? `<span class="ev-coord">becomes <b>COORDINATOR</b></span>` : `becomes philosopher`;
+      electLogLine(`node <b>${electIDs[i]}</b> reads C() &rarr; ${role}`, electIDs[i] === max ? "ev-coord" : "ev-sys");
+      await delay(); if (!electRunning) return;
+    }
+    drawRing(-1, coordIdx, "", electIDs.map((_, i) => i));
+    electLogLine(`<span class="ev-ok">✓ Election complete. Coordinator = ${max}. The other 5 nodes will run ./diningPhilosophers.</span>`, "ev-ok");
+    electStatus.textContent = "done ✓";
+    electStatus.className = "tag fix";
+    electStop();
+  }
+  document.getElementById("electRun").addEventListener("click", electRunAnim);
+  document.getElementById("electReset").addEventListener("click", () => electReset(false));
+  document.getElementById("electReshuffle").addEventListener("click", () => electReset(true));
+  electReset(true);
+
+  /* =========================================================
+     SLIDE 8 — LIVE MUTUAL EXCLUSION  (models the C logic)
+     - 5 philosophers around a table, chopsticksTaken[5]
+     - philosopher needs spot AND (spot+4)%5
+     - coordinator grants OK or queues; release grants all eligible
+  ========================================================= */
+  const NAMES = [258, 369, 471, 582, 147]; // sample philosopher IDs (table order)
+  const mxBoard = document.getElementById("mxBoard");
+  const mxSticks = document.getElementById("mxSticks");
+  const mxLog = document.getElementById("mxLog");
+  const mxStatus = document.getElementById("mxStatus");
+  const mxSpeed = document.getElementById("mxSpeed");
+  const mxEatingEl = document.getElementById("mxEating");
+  const mxMaxEl = document.getElementById("mxMax");
+  const mxQueueEl = document.getElementById("mxQueue");
+
+  let chopsticksTaken = [false, false, false, false, false];
+  let phil = [];        // {id, state:'thinking'|'hungry'|'eating', timer}
+  let queue = [];       // indices waiting
+  let mxRunning = false, mxTick = null, mxMaxConcurrent = 0;
+
+  function mxLogLine(html, cls) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.innerHTML = html;
+    mxLog.appendChild(d);
+    while (mxLog.children.length > 80) mxLog.removeChild(mxLog.firstChild);
+    mxLog.scrollTop = mxLog.scrollHeight;
+  }
+  function leftOf(spot) { return (spot + 4) % 5; }   // same as C: (spot+4)%5
+  function renderMX() {
+    // philosophers
+    mxBoard.innerHTML = phil.map((p, i) => {
+      const heldSelf = chopsticksTaken[i] && p.state === "eating";
+      const heldLeft = chopsticksTaken[leftOf(i)] && p.state === "eating";
+      return `<div class="phil ${p.state}">
+        <div class="pname">P${p.id}</div>
+        <div class="pstate">${p.state.toUpperCase()}</div>
+        <div class="forks"><span class="fork ${p.state==='eating'?'held':''}">🥢</span><span class="fork ${p.state==='eating'?'held':''}">🥢</span></div>
+      </div>`;
+    }).join("");
+    // chopsticks
+    mxSticks.innerHTML = chopsticksTaken.map((t, i) =>
+      `<div style="text-align:center;border:1px solid ${t?'rgba(84,210,140,.6)':'var(--line)'};border-radius:7px;padding:8px 4px;background:${t?'rgba(84,210,140,.12)':'rgba(255,255,255,.03)'}">
+        <div style="font-size:18px">${t?'🥢':'│'}</div>
+        <div style="font-size:10px;color:${t?'var(--green)':'var(--soft)'};font-weight:700;margin-top:3px">#${i} ${t?'TAKEN':'free'}</div>
+      </div>`).join("");
+    // stats
+    const eating = phil.filter(p => p.state === "eating").length;
+    mxEatingEl.textContent = eating;
+    mxMaxConcurrent = Math.max(mxMaxConcurrent, eating);
+    mxMaxEl.textContent = mxMaxConcurrent;
+    mxQueueEl.textContent = queue.length;
+  }
+  // Coordinator REQUEST logic (mirrors coordinator.c)
+  function tryGrant(i) {
+    const spot = i;
+    if (!chopsticksTaken[spot] && !chopsticksTaken[leftOf(spot)]) {
+      chopsticksTaken[spot] = true;
+      chopsticksTaken[leftOf(spot)] = true;
+      phil[i].state = "eating";
+      phil[i].timer = 2 + Math.floor(Math.random() * 4); // eat 2..5 ticks
+      mxLogLine(`P${phil[i].id} requesting CS &rarr; <b>OK</b> (forks ${spot} &amp; ${leftOf(spot)})`, "ev-ok");
+      return true;
+    }
+    return false;
+  }
+  // Coordinator RELEASE logic (mirrors corrected coordinator.c)
+  function release(i) {
+    const spot = i;
+    chopsticksTaken[spot] = false;
+    chopsticksTaken[leftOf(spot)] = false;
+    mxLogLine(`<span class="ev-rel">Releasing CS from P${phil[i].id}</span>`, "ev-rel");
+    // walk queue, grant ALL eligible, keep the rest (compact in place)
+    const kept = [];
+    for (const qi of queue) {
+      if (!chopsticksTaken[qi] && !chopsticksTaken[leftOf(qi)]) {
+        chopsticksTaken[qi] = true;
+        chopsticksTaken[leftOf(qi)] = true;
+        phil[qi].state = "eating";
+        phil[qi].timer = 2 + Math.floor(Math.random() * 4);
+        mxLogLine(`&nbsp;&nbsp;&rarr; <b>OK</b> to queued P${phil[qi].id}`, "ev-ok");
+      } else {
+        kept.push(qi);
+      }
+    }
+    queue = kept;
+  }
+  function mxStep() {
+    if (!mxRunning) return;
+    for (let i = 0; i < phil.length; i++) {
+      const p = phil[i];
+      if (p.state === "thinking") {
+        p.timer--;
+        if (p.timer <= 0) {
+          // becomes hungry -> sends REQUEST
+          if (!tryGrant(i)) {
+            p.state = "hungry";
+            if (!queue.includes(i)) queue.push(i);
+            mxLogLine(`P${p.id} requesting CS &rarr; <span class="ev-wait">queued (neighbor eating)</span>`, "ev-wait");
+          }
+        }
+      } else if (p.state === "eating") {
+        p.timer--;
+        if (p.timer <= 0) {
+          release(i);
+          p.state = "thinking";
+          p.timer = 2 + Math.floor(Math.random() * 4); // think 2..5 ticks
+        }
+      }
+      // hungry philosophers wait for the coordinator's queue grant (handled in release)
+    }
+    renderMX();
+    mxTick = setTimeout(mxStep, parseInt(mxSpeed.value));
+  }
+  function mxResetState() {
+    mxPause();
+    chopsticksTaken = [false, false, false, false, false];
+    queue = [];
+    mxMaxConcurrent = 0;
+    phil = NAMES.map(id => ({ id, state: "thinking", timer: 1 + Math.floor(Math.random() * 4) }));
+    mxLog.innerHTML = "";
+    mxLogLine(`<span class="ev-sys">Coordinator ready. 5 philosophers seated, all thinking.</span>`, "ev-sys");
+    mxStatus.textContent = "idle";
+    mxStatus.className = "tag blue";
+    renderMX();
+  }
+  function mxStart() {
+    if (mxRunning) return;
+    mxRunning = true;
+    mxStatus.textContent = "running…";
+    mxStatus.className = "tag fix";
+    mxStep();
+  }
+  function mxPause() {
+    mxRunning = false;
+    if (mxTick) { clearTimeout(mxTick); mxTick = null; }
+    if (mxStatus.textContent === "running…") { mxStatus.textContent = "paused"; mxStatus.className = "tag blue"; }
+  }
+  document.getElementById("mxRun").addEventListener("click", mxStart);
+  document.getElementById("mxStop").addEventListener("click", mxPause);
+  document.getElementById("mxReset").addEventListener("click", mxResetState);
+  mxResetState();
+
+  /* =========================================================
+     CODE INJECTION — corrected C with light syntax highlight
+  ========================================================= */
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function hiCode(code){
+    // highlight ONLY non-comment code: strings, then keywords, then fns, then numbers.
+    let e = esc(code);
+    e = e.replace(/(&quot;[^&]*?&quot;|"[^"]*")/g, m => `<span class="str">${m}</span>`);
+    e = e.replace(/\b(int|char|void|struct|for|while|if|else|return|continue|break|false|true|bool|sizeof)\b/g, '<span class="kw">$1</span>');
+    e = e.replace(/\b(read|send|strcpy|strcmp|printf|perror|close|deleteQueue|setsockopt|connect|htonl|memset)\b/g, '<span class="fn">$1</span>');
+    e = e.replace(/\b(\d+)\b/g, '<span class="num">$1</span>');
+    return e;
+  }
+  function hi(raw){
+    const lines = raw.split("\n").map(line => {
+      let mark = "";
+      if (/\/\/\s*<<FIX>>/.test(line)) { mark = "hl"; line = line.replace(/\/\/\s*<<FIX>>\s*/, "// ✔ "); }
+      if (/\/\/\s*<<BUG>>/.test(line)) { mark = "bad"; line = line.replace(/\/\/\s*<<BUG>>\s*/, "// ✘ "); }
+      // split off a trailing line comment (// ...) so it is styled as ONE unit
+      const ci = line.indexOf("//");
+      let html;
+      if (ci >= 0) {
+        const codePart = line.slice(0, ci);
+        const commentPart = line.slice(ci);
+        html = hiCode(codePart) + `<span class="cm">${esc(commentPart)}</span>`;
+      } else {
+        html = hiCode(line);
+      }
+      return mark ? `<span class="${mark}">${html}</span>` : html;
+    });
+    return lines.join("\n");
+  }
+
+  const REQ_CODE = `// --- coordinator.c : reading + REQUEST (corrected) ---
+int readBytes = read(sd, &msg, sizeof(msg));
+if (readBytes < 0) { perror("read"); exit(EXIT_FAILURE); }
+// <<FIX>> read()==0 means the philosopher disconnected:
+if (readBytes == 0) {                 // <<FIX>>
+  printf("Philosopher on socket %d disconnected\\n", sd);
+  close(sd); client_sockets[i] = 0; continue;
+}
+
+if (strcmp(msg.buffer, "REQUEST") == 0) {
+  // find this philosopher's table position "spot"
+  // a philosopher needs fork[spot] AND fork[(spot+4)%5]
+  if (chopsticksTaken[spot] == false &&
+      chopsticksTaken[(spot+4)%5] == false) {
+    strcpy(msg.buffer, "OK");          // grant both forks
+    send(sd, &msg, sizeof(msg), 0);
+    chopsticksTaken[spot] = true;
+    chopsticksTaken[(spot+4)%5] = true;
+  } else {
+    queue[entries].id = msg.id;        // park on FIFO queue
+    queue[entries].socketDesc = sd;
+    entries++;
+  }
+}`;
+
+  const REL_CODE = `// --- coordinator.c : RELEASE + queue (corrected) ---
+else if (strcmp(msg.buffer, "RELEASE") == 0) {
+  // free both forks held by this philosopher
+  chopsticksTaken[spot] = false;
+  chopsticksTaken[(spot+4)%5] = false;
+
+  // <<FIX>> grant OK to EVERY eligible waiter, keep the rest
+  int kept = 0;                              // <<FIX>>
+  for (int i = 0; i < entries; i++) {
+    int spot1 = posOf(queue[i].id);
+    if (chopsticksTaken[spot1] == false &&
+        chopsticksTaken[(spot1+4)%5] == false) {
+      strcpy(sendMsg.buffer, "OK");          // grant
+      send(queue[i].socketDesc, &sendMsg, sizeof(sendMsg), 0);
+      chopsticksTaken[spot1] = true;
+      chopsticksTaken[(spot1+4)%5] = true;
+    } else {
+      queue[kept] = queue[i];                // still waiting: keep
+      kept++;
+    }
+  }
+  entries = kept;                            // compacted queue
+}`;
+
+  const PHIL_CODE = `// --- diningPhilosophers.c (corrected) ---
+memset(&servaddr, 0, sizeof(servaddr));
+servaddr.sin_family = AF_INET;
+// <<FIX>> connect to the coordinator on THIS machine (loopback),
+//        not INADDR_ANY which is 0.0.0.0 and never connects:
+servaddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // <<FIX>>
+servaddr.sin_port = htons(coordPort);
+
+while (1) {
+  if (!isEating) {                  // hungry -> ask coordinator
+    strcpy(msg.buffer, "REQUEST");
+    sendMsg(socketfd, msg);
+    msgRec = recMsg(socketfd);      // BLOCKS until OK (this is the wait)
+    if (strcmp(msgRec.buffer, "OK") == 0) {
+      // <<FIX>> time_t prints with %ld, not %d:
+      printf("Philospher %d is eating. Time: %ld\\n",
+             id, (long)time(NULL));  // <<FIX>>
+      isEating = 1; sleep(eatLength);
+    }
+  } else {                          // done -> release the forks
+    strcpy(msg.buffer, "RELEASE");
+    sendMsg(socketfd, msg);
+    isEating = 0; sleep(thinkLength);
+  }
+}`;
+
+  document.getElementById("codeReq").innerHTML = hi(REQ_CODE);
+  document.getElementById("codeRel").innerHTML = hi(REL_CODE);
+  document.getElementById("codePhil").innerHTML = hi(PHIL_CODE);
+
+  /* Initialize view now that every variable + function is defined */
+  go(0);
+  progressBar.style.width = `${(1 / slides.length) * 100}%`;
+  </script>
+
+</body>
+</html>
